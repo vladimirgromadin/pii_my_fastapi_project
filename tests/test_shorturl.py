@@ -1,66 +1,99 @@
-"""Тесты сервиса сокращения URL: создание, редирект, статистика и сохранность данных."""
+"""Тесты сервиса сокращения URL: документация, создание, редирект, статистика, сохранность данных."""
+import pytest
+
+URL = "https://example.com/a"
+UNKNOWN_ID = "AAAAAAAA"
 
 
-def test_shorten_returns_short_id_and_url(shorturl_client):
-    r = shorturl_client.post("/shorten", json={"url": "https://example.com/a"})
-    assert r.status_code == 201
-    body = r.json()
+def shorten(client, url=URL):
+    """Создаёт короткую ссылку и возвращает JSON-ответ."""
+    response = client.post("/shorten", json={"url": url})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+# --- документация ---------------------------------------------------------
+
+
+def test_swagger_docs_available(shorturl):
+    assert shorturl.get("/docs").status_code == 200
+
+
+# --- создание -------------------------------------------------------------
+
+
+def test_shorten_returns_id_short_url_and_original(shorturl):
+    body = shorten(shorturl)
     assert len(body["short_id"]) == 8
     assert body["short_url"].endswith("/" + body["short_id"])
-    assert body["url"] == "https://example.com/a"
+    assert body["url"] == URL
 
 
-def test_shorten_rejects_invalid_url(shorturl_client):
-    r = shorturl_client.post("/shorten", json={"url": "not a url"})
-    assert r.status_code == 422
+def test_short_ids_are_unique(shorturl):
+    ids = {shorten(shorturl, f"https://example.com/{n}")["short_id"] for n in range(20)}
+    assert len(ids) == 20
 
 
-def test_shorten_rejects_javascript_scheme(shorturl_client):
-    r = shorturl_client.post("/shorten", json={"url": "javascript:alert(1)"})
-    assert r.status_code == 422
+@pytest.mark.parametrize(
+    "url",
+    ["not a url", "javascript:alert(1)", "ftp//broken"],
+    ids=["plain-text", "javascript-scheme", "malformed"],
+)
+def test_shorten_rejects_invalid_url(shorturl, url):
+    assert shorturl.post("/shorten", json={"url": url}).status_code == 422
 
 
-def test_redirect_returns_307_to_original_url(shorturl_client):
-    short_id = shorturl_client.post("/shorten", json={"url": "https://example.com/b"}).json()["short_id"]
-    r = shorturl_client.get(f"/{short_id}")
-    assert r.status_code == 307
-    assert r.headers["location"] == "https://example.com/b"
+def test_shorten_requires_url_field(shorturl):
+    assert shorturl.post("/shorten", json={}).status_code == 422
 
 
-def test_redirect_unknown_id_returns_404(shorturl_client):
-    r = shorturl_client.get("/AAAAAAAA")
-    assert r.status_code == 404
+# --- редирект --------------------------------------------------------------
 
 
-def test_stats_counts_clicks(shorturl_client):
-    short_id = shorturl_client.post("/shorten", json={"url": "https://example.com/c"}).json()["short_id"]
-    shorturl_client.get(f"/{short_id}")
-    shorturl_client.get(f"/{short_id}")
-    r = shorturl_client.get(f"/stats/{short_id}")
-    assert r.status_code == 200
-    body = r.json()
+def test_redirect_is_307_to_original_url(shorturl):
+    short_id = shorten(shorturl)["short_id"]
+    response = shorturl.get(f"/{short_id}")
+    assert response.status_code == 307
+    assert response.headers["location"] == URL
+
+
+def test_redirect_unknown_id_returns_404(shorturl):
+    assert shorturl.get(f"/{UNKNOWN_ID}").status_code == 404
+
+
+# --- статистика ------------------------------------------------------------
+
+
+def test_stats_contains_expected_fields(shorturl):
+    short_id = shorten(shorturl)["short_id"]
+    body = shorturl.get(f"/stats/{short_id}").json()
+    assert set(body) == {"short_id", "url", "clicks", "created_at"}
     assert body["short_id"] == short_id
-    assert body["url"] == "https://example.com/c"
-    assert body["clicks"] == 2
-    assert "created_at" in body
+    assert body["url"] == URL
+    assert body["clicks"] == 0
 
 
-def test_stats_unknown_id_returns_404(shorturl_client):
-    r = shorturl_client.get("/stats/AAAAAAAA")
-    assert r.status_code == 404
+def test_clicks_increase_on_each_redirect(shorturl):
+    short_id = shorten(shorturl)["short_id"]
+    for _ in range(3):
+        shorturl.get(f"/{short_id}")
+    assert shorturl.get(f"/stats/{short_id}").json()["clicks"] == 3
 
 
-def test_links_persist_across_app_restart(tmp_path):
-    from fastapi.testclient import TestClient
+def test_stats_unknown_id_returns_404(shorturl):
+    assert shorturl.get(f"/stats/{UNKNOWN_ID}").status_code == 404
 
-    from conftest import load_service
 
-    first = load_service("shorturl_app", "shorturl_main_a", str(tmp_path))
-    with TestClient(first.app, follow_redirects=False) as client:
-        short_id = client.post("/shorten", json={"url": "https://example.com/d"}).json()["short_id"]
+# --- сохранность данных ---------------------------------------------------
 
-    second = load_service("shorturl_app", "shorturl_main_b", str(tmp_path))
-    with TestClient(second.app, follow_redirects=False) as client:
-        r = client.get(f"/{short_id}")
-    assert r.status_code == 307
-    assert r.headers["location"] == "https://example.com/d"
+
+def test_links_survive_app_restart(load_service):
+    _, first = load_service("shorturl_app", follow_redirects=False)
+    with first:
+        short_id = shorten(first)["short_id"]
+
+    _, second = load_service("shorturl_app", follow_redirects=False)
+    with second:
+        response = second.get(f"/{short_id}")
+    assert response.status_code == 307
+    assert response.headers["location"] == URL

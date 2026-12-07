@@ -95,10 +95,10 @@ docker push <ваш_логин_hub>/shorturl-service:latest
 
 | Критерий выполнения задания | Отметка | Подтверждение |
 |---|---|---|
-| Реализованы ToDo-сервис и сервис сокращения ссылок на FastAPI | ✅ | `todo_app/main.py`, `shorturl_app/main.py`; тесты `tests/test_todo.py`, `tests/test_shorturl.py` (26 тестов) |
+| Реализованы ToDo-сервис и сервис сокращения ссылок на FastAPI | ✅ | `todo_app/main.py`, `shorturl_app/main.py`; тесты `tests/test_todo.py`, `tests/test_shorturl.py` (37 тестов) |
 | Подключён SQLite для хранения данных | ✅ | Таблицы `items` и `links` создаются автоматически при старте; файлы БД в `DATA_DIR` |
 | Написан Dockerfile для каждого сервиса | ✅ | `todo_app/Dockerfile`, `shorturl_app/Dockerfile` |
-| Использованы тома для сохранения данных | ✅ | `todo_data` → `/app/data`, `shorturl_data` → `/app/data`; данные сохраняются после `docker restart` (тест `test_data_persists_across_app_restart`, `test_links_persist_across_app_restart`, проверка вручную) |
+| Использованы тома для сохранения данных | ✅ | `todo_data` → `/app/data`, `shorturl_data` → `/app/data`; данные сохраняются после `docker restart` (тесты `test_data_survives_app_restart`, `test_links_survive_app_restart`; проверка вручную через `docker restart`) |
 | Проведено тестирование локально через curl или `/docs` | ✅ | `scripts/smoke_test.sh` (14 проверок по HTTP против контейнеров); `/docs` отвечает 200 |
 | Исходный код загружен на GitHub | ✅ | https://github.com/vladimirgromadin/pii_my_fastapi_project (публичный) |
 | Собран и опубликован Docker-образ в Docker Hub | ✅ | https://hub.docker.com/r/vgromadin/todo-service, https://hub.docker.com/r/vgromadin/shorturl-service |

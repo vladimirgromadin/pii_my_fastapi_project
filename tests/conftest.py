@@ -1,11 +1,11 @@
-"""Общие фикстуры: каждый сервис загружается отдельно с временной базой SQLite.
+"""Общие фикстуры для тестов обоих сервисов.
 
-Модули называются main.py в обоих сервисах, поэтому загружаем их по пути,
-а не через обычный import. DATA_DIR задаётся до загрузки, чтобы БД не попала в тома.
+Каждый сервис — это main.py в своей папке, и имена модулей совпадают,
+поэтому main.py загружается по пути через importlib. База SQLite создаётся
+во временной папке (tmp_path), а DATA_DIR откатывается после каждого теста
+через monkeypatch, так что рабочие тома и окружение не затрагиваются.
 """
 import importlib.util
-import os
-import sys
 from pathlib import Path
 
 import pytest
@@ -14,25 +14,41 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def load_service(service_dir: str, module_name: str, data_dir: str):
-    """Загружает main.py сервиса из service_dir с базой в data_dir."""
-    os.environ["DATA_DIR"] = data_dir
-    spec = importlib.util.spec_from_file_location(module_name, ROOT / service_dir / "main.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+@pytest.fixture
+def load_service(tmp_path, monkeypatch):
+    """Возвращает функцию load_service(service_dir) -> (module, client).
+
+    Каждый вызов загружает свежую копию main.py с базой в одной и той же
+    временной папке, поэтому его можно вызывать дважды, чтобы проверить
+    сохранность данных после «перезапуска» приложения.
+    """
+    counter = {"n": 0}
+
+    def _load(service_dir: str, follow_redirects: bool = True):
+        counter["n"] += 1
+        monkeypatch.setenv("DATA_DIR", str(tmp_path))
+        spec = importlib.util.spec_from_file_location(
+            f"{service_dir}_main_{counter['n']}", ROOT / service_dir / "main.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        client = TestClient(module.app, follow_redirects=follow_redirects)
+        return module, client
+
+    return _load
 
 
 @pytest.fixture
-def todo_client(tmp_path):
-    module = load_service("todo_app", "todo_main", str(tmp_path))
-    with TestClient(module.app) as client:
+def todo(load_service):
+    """Клиент ToDo-сервиса, база пустая."""
+    _, client = load_service("todo_app")
+    with client:
         yield client
 
 
 @pytest.fixture
-def shorturl_client(tmp_path):
-    module = load_service("shorturl_app", "shorturl_main", str(tmp_path))
-    with TestClient(module.app, follow_redirects=False) as client:
+def shorturl(load_service):
+    """Клиент сервиса сокращения URL, база пустая. Редиректы не следуем."""
+    _, client = load_service("shorturl_app", follow_redirects=False)
+    with client:
         yield client
