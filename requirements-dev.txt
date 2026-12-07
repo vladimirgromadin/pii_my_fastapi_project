@@ -1,0 +1,5 @@
+# Зависимости для тестов. Ставятся поверх основных:
+#   pip install -r todo_app/requirements.txt -r requirements-dev.txt
+# httpx2 нужен starlette.testclient (старый пакет httpx вызывает предупреждение).
+pytest==9.2.0
+httpx2==2.18.1

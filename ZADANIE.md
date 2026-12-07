@@ -107,7 +107,10 @@ docker push <ваш_логин_hub>/shorturl-service:latest
 ## 8. Как проверить
 
 ```bash
-# Unit-тесты (нужны fastapi, uvicorn, httpx, pytest; версии как в requirements.txt + pytest)
+# Установка зависимостей для тестов (поверх основных)
+pip install -r todo_app/requirements.txt -r requirements-dev.txt
+
+# Unit-тесты
 python -m pytest tests -q
 
 # Smoke-тест запущенных контейнеров (порты 8000 и 8001)
