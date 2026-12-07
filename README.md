@@ -70,12 +70,29 @@ docker volume create todo_data
 docker volume create shorturl_data
 
 # 2. Собираем образы
-docker build -t <ваш_логин_hub>/todo-service:latest todo_app/
-docker build -t <ваш_логин_hub>/shorturl-service:latest shorturl_app/
+docker build -t vgromadin/todo-service:latest todo_app/
+docker build -t vgromadin/shorturl-service:latest shorturl_app/
 
 # 3. Запускаем контейнеры
-docker run -d -p 8000:80 -v todo_data:/app/data <ваш_логин_hub>/todo-service:latest
-docker run -d -p 8001:80 -v shorturl_data:/app/data <ваш_логин_hub>/shorturl-service:latest
+docker run -d -p 8000:80 -v todo_data:/app/data vgromadin/todo-service:latest
+docker run -d -p 8001:80 -v shorturl_data:/app/data vgromadin/shorturl-service:latest
+```
+
+### Запуск готовых образов из Docker Hub (без сборки)
+
+Образы опубликованы на Docker Hub:
+- https://hub.docker.com/r/vgromadin/todo-service
+- https://hub.docker.com/r/vgromadin/shorturl-service
+
+```bash
+docker volume create todo_data
+docker volume create shorturl_data
+
+docker pull vgromadin/todo-service:latest
+docker pull vgromadin/shorturl-service:latest
+
+docker run -d -p 8000:80 -v todo_data:/app/data vgromadin/todo-service:latest
+docker run -d -p 8001:80 -v shorturl_data:/app/data vgromadin/shorturl-service:latest
 ```
 
 ## Проверка работы (curl)
