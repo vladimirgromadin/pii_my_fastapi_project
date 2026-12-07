@@ -8,7 +8,7 @@ import os
 import sqlite3
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 DATA_DIR = os.getenv("DATA_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -49,17 +49,28 @@ db(
 class ItemCreate(BaseModel):
     """Тело POST /items: title обязателен, description и completed опциональны."""
 
-    title: str
+    title: str = Field(min_length=1, max_length=200)
     description: str | None = None
     completed: bool = False
 
 
 class ItemUpdate(BaseModel):
-    """Тело PUT /items/{item_id}: достаточно передать только изменяемые поля."""
+    """Тело PUT /items/{item_id}: достаточно передать только изменяемые поля.
 
-    title: str | None = None
+    Поля title и completed в базе NOT NULL, поэтому явный null для них отклоняется (422).
+    """
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
     completed: bool | None = None
+
+    @field_validator("title", "completed")
+    @classmethod
+    def forbid_null(cls, value):
+        # валидатор не вызывается для значения по умолчанию None, только для явно переданного null
+        if value is None:
+            raise ValueError("поле не может быть null")
+        return value
 
 
 def as_item(row: sqlite3.Row) -> dict:
